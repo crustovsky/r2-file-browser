@@ -72,30 +72,15 @@ function isUploader(email, uploaders = '') {
 }
 
 async function serveFile(request, env, key) {
-  const object = await env.BUCKET.get(key, { onlyIf: request.headers, range: request.headers });
-
-  if (!object) {
-    // "/photos" should behave like "/photos/" when it is a folder
-    const probe = await env.BUCKET.list({ prefix: `${key}/`, limit: 1 });
-    if (probe.objects.length || probe.delimitedPrefixes.length) {
-      return Response.redirect(new URL(`/${encodePath(key)}/`, request.url), 301);
-    }
-    return new Response('Not found', { status: 404 });
-  }
+  const object = await env.BUCKET.get(key, { range: request.headers });
+  if (!object) return new Response('Not found', { status: 404 });
 
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   if (!headers.has('content-type')) headers.set('content-type', 'application/octet-stream');
-  headers.set('etag', object.httpEtag);
   headers.set('accept-ranges', 'bytes');
   headers.set('content-disposition', contentDisposition(key.split('/').pop()));
   headers.set('x-content-type-options', 'nosniff');
-
-  // A failed precondition returns metadata without a body
-  if (!('body' in object)) {
-    const conditionalGet = request.headers.has('if-none-match') || request.headers.has('if-modified-since');
-    return new Response(null, { status: conditionalGet ? 304 : 412, headers });
-  }
 
   let status = 200;
   let length = object.size;
@@ -161,7 +146,6 @@ async function listFolder(request, env, prefix, email, canWrite) {
       : '',
   ].join('\n');
 
-  const siteTitle = env.SITE_TITLE || 'Files';
   const heading = `/${prefix.replace(/\/$/, '')}`;
   const nonce = canWrite ? crypto.randomUUID() : null;
   const toolbar = canWrite
@@ -183,9 +167,7 @@ async function listFolder(request, env, prefix, email, canWrite) {
   </header>${toolbar}
   <table>${rows}</table>
   ${script}`;
-  const title = prefix ? `${heading} · ${siteTitle}` : siteTitle;
-
-  return htmlResponse(request, page(escapeHtml(title), body), 200, nonce);
+  return htmlResponse(request, page(escapeHtml(prefix ? heading : 'Files'), body), 200, nonce);
 }
 
 function accessRequired(request) {
@@ -272,24 +254,12 @@ function encodePath(path) {
 }
 
 function escapeHtml(text) {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
+  return text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 }
 
 function formatSize(bytes) {
-  const units = ['KB', 'MB', 'GB', 'TB'];
-  if (bytes < 1024) return `${bytes} B`;
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${value.toFixed(1)} ${units[unit]}`;
+  const unit = Math.min(Math.floor(Math.log2(bytes || 1) / 10), 4);
+  return unit ? `${(bytes / 1024 ** unit).toFixed(1)} ${['B', 'KB', 'MB', 'GB', 'TB'][unit]}` : `${bytes} B`;
 }
 
 function page(title, body) {
@@ -310,7 +280,6 @@ function page(title, body) {
     header span { color: var(--muted); font-size: 0.85rem; }
     h1 { font-size: 1.25rem; margin: 0; word-break: break-all; }
     h2 { font-size: 1rem; margin: 1.5rem 0 0.5rem; }
-    li { margin-bottom: 0.5rem; }
     code { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
     button { font: inherit; font-size: 0.9rem; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
     button:hover { border-color: var(--muted); }

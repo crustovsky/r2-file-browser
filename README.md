@@ -3,7 +3,7 @@
 A tiny Cloudflare Worker that lists the contents of an R2 bucket as a plain directory index and lets you download files. It is a single file (`worker.js`) with no dependencies and no build step.
 
 - Folder navigation based on `/` in object keys
-- Resumable downloads (HTTP Range), ETag and conditional request support
+- Resumable downloads (HTTP Range)
 - Private by default: only visitors authenticated by [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) see anything
 - Shows the signed-in user's email in the header
 - Uploaders you name can upload files, create folders and delete; everyone else only browses and downloads
@@ -87,7 +87,6 @@ Variables in `wrangler.toml` (or the Worker's **Settings → Variables** in the 
 
 | Variable       | Default   | Meaning                                                                 |
 | -------------- | --------- | ----------------------------------------------------------------------- |
-| `SITE_TITLE`   | `Files`   | Browser tab title on the root listing                                   |
 | `ALLOW_PUBLIC` | `false`   | `true` serves visitors without Cloudflare Access. Leave it off unless you mean it. |
 | `UPLOADERS`    | (empty)   | Comma-separated emails or `@domain.com` entries that may upload, create folders and delete. Empty means read-only for everyone. |
 

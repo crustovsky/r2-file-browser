@@ -9,7 +9,6 @@ enabled = true
 invocation_logs = true
 
 [vars]
-SITE_TITLE = "Files"
 ALLOW_PUBLIC = "false"
 UPLOADERS = ""
 

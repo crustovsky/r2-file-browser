@@ -13,9 +13,6 @@
       "BUCKET": {
         "description": "R2 bucket whose contents are listed. Upload files with the dashboard, `wrangler r2 object put` or any S3-compatible tool."
       },
-      "SITE_TITLE": {
-        "description": "Title shown in the browser tab on the root listing."
-      },
       "ALLOW_PUBLIC": {
         "description": "Leave as `false`. The browser only serves visitors authenticated by **Cloudflare Access**; enable Access on the Worker after deploying. Set to `true` only if you want the bucket listing public."
       },
