@@ -1,0 +1,26 @@
+name = "r2-file-browser"
+main = "worker.js"
+compatibility_date = "2026-09-25"
+workers_dev = true
+preview_urls = false
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+
+[vars]
+SITE_TITLE = "Files"
+ALLOW_PUBLIC = "false"
+UPLOADERS = ""
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "r2-file-browser"
+
+# Simulates a signed-in Cloudflare Access user for `wrangler dev`.
+# Remove this block to test what unauthenticated visitors see.
+[access.dev]
+aud = "local-dev"
+
+  [access.dev.identity]
+  email = "dev@example.com"
