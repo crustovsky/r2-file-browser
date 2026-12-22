@@ -46,7 +46,7 @@ If you really want a public listing, set the `ALLOW_PUBLIC` variable to `true`. 
 
 ## Getting files in
 
-**From the file browser** (simplest): put your email in the `UPLOADERS` variable. You then get **Upload files**, **New folder** and **Delete** buttons, and can drop files onto the page. Files go into the folder you are looking at. Each file can be up to 100 MB (the Workers request limit on the Free and Pro plans); use one of the tools below for anything bigger or for syncing whole folders.
+**From the file browser** (simplest): put your email in the `UPLOADERS` variable. You then get **Upload files**, **New folder** and **Delete** buttons, and can drop files onto the page. Files go into the folder you are looking at. Files over 95 MB are sent in parts, so the 100 MB Workers request limit does not apply; keep the page open until the upload finishes. For syncing whole folders, use one of the tools below.
 
 Folders are just key prefixes: uploading `photos/2024/beach.jpg` makes `photos/` and `2024/` appear as folders. Any of the usual R2 tools work too:
 
@@ -107,7 +107,7 @@ npm run dev
 
 - Folders with more than 10,000 entries show only the first 10,000.
 - Files are always served as downloads (`Content-Disposition: attachment`), never rendered in the browser.
-- Browser uploads are limited to 100 MB per file.
+- Browser uploads are limited to about 900 GB per file (10,000 parts of up to 95 MB) and cannot be resumed after closing the page.
 
 ## License
 
