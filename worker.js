@@ -68,13 +68,16 @@ export default {
 // R2 discards uploads that are never finished after 7 days.
 async function multipartUpload(request, env, key, uploadId, partNumber) {
   if (!uploadId) {
-    const { uploadId } = await env.BUCKET.createMultipartUpload(key, {
+    const created = await env.BUCKET.createMultipartUpload(key, {
       httpMetadata: { contentType: request.headers.get('content-type') || undefined },
     });
-    return Response.json({ uploadId });
+    return Response.json({ uploadId: created.uploadId });
   }
   const upload = env.BUCKET.resumeMultipartUpload(key, uploadId);
-  if (request.method === 'PUT') return Response.json(await upload.uploadPart(partNumber, request.body));
+  if (request.method === 'PUT') {
+    if (!(partNumber >= 1 && partNumber <= 10000)) return new Response('Bad part number', { status: 400 });
+    return Response.json(await upload.uploadPart(partNumber, request.body));
+  }
   if (request.method === 'POST') await upload.complete(await request.json());
   else await upload.abort();
   return new Response(null, { status: 204 });
@@ -228,7 +231,7 @@ const send = (method, key, body, { query = '', type, signal } = {}) =>
   fetch('/' + key.split('/').map(encodeURIComponent).join('/') + query, {
     method, body, signal, headers: { 'X-File-Browser': '1', ...(type && { 'Content-Type': type }) },
   }).then(r => {
-    if (!r.ok) throw new Error((r.status + ' ' + r.statusText).trim());
+    if (!r.ok) throw Object.assign(new Error((r.status + ' ' + r.statusText).trim()), { status: r.status });
     return r.status === 204 ? null : r.json();
   });
 const done = () => location.reload();
@@ -242,7 +245,8 @@ const PARALLEL_PARTS = 3;
 const ATTEMPTS = 5;
 
 async function uploadInParts(key, file, onProgress) {
-  const partSize = Math.max(50 * MB, Math.ceil(file.size / MAX_PARTS / MB) * MB);
+  // Small parts keep the percentage moving: it only advances when a part finishes
+  const partSize = Math.max(10 * MB, Math.ceil(file.size / MAX_PARTS / MB) * MB);
   if (partSize > MAX_PART) throw new Error(file.name + ' is too big to upload from the browser; use rclone');
   const count = Math.ceil(file.size / partSize);
   const { uploadId } = await send('POST', key, null, { type: file.type || 'application/octet-stream' });
@@ -261,7 +265,8 @@ async function uploadInParts(key, file, onProgress) {
           parts[i] = await send('PUT', key, chunk, { query: query + '&partNumber=' + (i + 1), signal: stop.signal });
           break;
         } catch (err) {
-          if (stop.signal.aborted || attempt === ATTEMPTS) throw err;
+          // Retry network errors and 5xx only: a 4xx will not get better
+          if (stop.signal.aborted || attempt === ATTEMPTS || err.status < 500) throw err;
           await new Promise(resolve => setTimeout(resolve, 1000 * 2 ** attempt));
         }
       }
