@@ -29,11 +29,15 @@ export default {
       return listFolder(request, env, path, email, canWrite);
     }
 
-    if (request.method === 'PUT' || request.method === 'DELETE') {
+    if (['PUT', 'POST', 'DELETE'].includes(request.method)) {
       // Uploaders only, from our own page: the custom header cannot be sent cross-site without CORS
       const origin = request.headers.get('origin');
       if (!canWrite || request.headers.get('x-file-browser') !== '1' || (origin && origin !== url.origin)) {
         return new Response('Forbidden', { status: 403 });
+      }
+      const uploadId = url.searchParams.get('uploadId');
+      if (uploadId || request.method === 'POST') {
+        return multipartUpload(request, env, path, uploadId, Number(url.searchParams.get('partNumber')));
       }
       if (request.method === 'PUT') {
         // A key ending in "/" with no body is a folder placeholder, as the R2 dashboard creates
@@ -52,9 +56,29 @@ export default {
       return new Response(null, { status: 204 });
     }
 
-    return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD, PUT, DELETE' } });
+    return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD, PUT, POST, DELETE' } });
   },
 };
+
+// Large files arrive in parts, each its own request, to stay under the request size limit:
+//   POST /key                              start, returns { uploadId }
+//   PUT /key?uploadId=...&partNumber=N     upload one part, returns { partNumber, etag }
+//   POST /key?uploadId=...                 finish, body is the array of parts
+//   DELETE /key?uploadId=...               abort
+// R2 discards uploads that are never finished after 7 days.
+async function multipartUpload(request, env, key, uploadId, partNumber) {
+  if (!uploadId) {
+    const { uploadId } = await env.BUCKET.createMultipartUpload(key, {
+      httpMetadata: { contentType: request.headers.get('content-type') || undefined },
+    });
+    return Response.json({ uploadId });
+  }
+  const upload = env.BUCKET.resumeMultipartUpload(key, uploadId);
+  if (request.method === 'PUT') return Response.json(await upload.uploadPart(partNumber, request.body));
+  if (request.method === 'POST') await upload.complete(await request.json());
+  else await upload.abort();
+  return new Response(null, { status: 204 });
+}
 
 async function signedInEmail(ctx) {
   try {
@@ -200,18 +224,68 @@ function htmlResponse(request, html, status = 200, nonce = null) {
 const UPLOADER_SCRIPT = String.raw`
 const status = document.getElementById('status');
 const picker = document.getElementById('picker');
-const send = (method, key, body) =>
-  fetch('/' + key.split('/').map(encodeURIComponent).join('/'), { method, body, headers: { 'X-File-Browser': '1' } })
-    .then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); });
+const send = (method, key, body, { query = '', type, signal } = {}) =>
+  fetch('/' + key.split('/').map(encodeURIComponent).join('/') + query, {
+    method, body, signal, headers: { 'X-File-Browser': '1', ...(type && { 'Content-Type': type }) },
+  }).then(r => {
+    if (!r.ok) throw new Error((r.status + ' ' + r.statusText).trim());
+    return r.status === 204 ? null : r.json();
+  });
 const done = () => location.reload();
+
+// Workers accept request bodies up to 100 MB on the Free and Pro plans, so bigger files go in parts.
+// R2 takes at most 10,000 parts, all the same size except the last.
+const MB = 1024 * 1024;
+const MAX_PART = 95 * MB;
+const MAX_PARTS = 10000;
+const PARALLEL_PARTS = 3;
+const ATTEMPTS = 5;
+
+async function uploadInParts(key, file, onProgress) {
+  const partSize = Math.max(50 * MB, Math.ceil(file.size / MAX_PARTS / MB) * MB);
+  if (partSize > MAX_PART) throw new Error(file.name + ' is too big to upload from the browser; use rclone');
+  const count = Math.ceil(file.size / partSize);
+  const { uploadId } = await send('POST', key, null, { type: file.type || 'application/octet-stream' });
+  const query = '?uploadId=' + encodeURIComponent(uploadId);
+  const stop = new AbortController();
+  const parts = [];
+  let next = 0;
+  let sent = 0;
+
+  const worker = async () => {
+    while (next < count) {
+      const i = next++;
+      const chunk = file.slice(i * partSize, (i + 1) * partSize);
+      for (let attempt = 1; ; attempt++) {
+        try {
+          parts[i] = await send('PUT', key, chunk, { query: query + '&partNumber=' + (i + 1), signal: stop.signal });
+          break;
+        } catch (err) {
+          if (stop.signal.aborted || attempt === ATTEMPTS) throw err;
+          await new Promise(resolve => setTimeout(resolve, 1000 * 2 ** attempt));
+        }
+      }
+      sent += chunk.size;
+      onProgress(sent / file.size);
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: PARALLEL_PARTS }, worker));
+    await send('POST', key, JSON.stringify(parts), { query });
+  } catch (err) {
+    stop.abort();
+    await send('DELETE', key, null, { query }).catch(() => {});
+    throw err;
+  }
+}
 
 async function upload(files) {
   try {
     for (const [i, file] of [...files].entries()) {
-      // Workers accept request bodies up to 100 MB on the Free and Pro plans
-      if (file.size > 100 * 1024 * 1024) throw new Error(file.name + ' is over 100 MB; upload it via the R2 dashboard or rclone');
-      status.textContent = 'Uploading ' + (i + 1) + ' of ' + files.length + ': ' + file.name;
-      await send('PUT', PREFIX + file.name, file);
+      const label = 'Uploading ' + (i + 1) + ' of ' + files.length + ': ' + file.name;
+      status.textContent = label;
+      if (file.size <= MAX_PART) await send('PUT', PREFIX + file.name, file);
+      else await uploadInParts(PREFIX + file.name, file, p => { status.textContent = label + ' (' + Math.floor(p * 100) + '%)'; });
     }
     done();
   } catch (err) {
