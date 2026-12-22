@@ -89,6 +89,7 @@ Variables in `wrangler.toml` (or the Worker's **Settings → Variables** in the 
 | -------------- | --------- | ----------------------------------------------------------------------- |
 | `ALLOW_PUBLIC` | `false`   | `true` serves visitors without Cloudflare Access. Leave it off unless you mean it. |
 | `UPLOADERS`    | (empty)   | Comma-separated emails or `@domain.com` entries that may upload, create folders and delete. Empty means read-only for everyone. |
+| `SHOW_GITHUB_LINK` | `true` | `false` hides the link to this project on GitHub at the bottom of the listing. |
 
 Who can *see* the files is decided by your Access policy; `UPLOADERS` only decides who can *change* them. A typical setup: your Access policy allows you plus a few collaborators, and `UPLOADERS` is just you.
 

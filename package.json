@@ -18,6 +18,9 @@
       },
       "UPLOADERS": {
         "description": "Comma-separated emails (or `@yourdomain.com`) allowed to upload, create folders and delete. Everyone else Access lets in can only browse and download. Put your own email here."
+      },
+      "SHOW_GITHUB_LINK": {
+        "description": "Leave as `true` to show a small link to the r2-file-browser project on GitHub at the bottom of the listing. Set to `false` to hide it."
       }
     }
   }

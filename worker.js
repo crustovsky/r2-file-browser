@@ -192,10 +192,14 @@ async function listFolder(request, env, prefix, email, canWrite) {
     <h1>${escapeHtml(heading)}</h1>
     ${email ? `<span>${escapeHtml(email)}</span>` : ''}
   </header>${toolbar}
-  <table>${rows}</table>
+  <table>${rows}</table>${String(env.SHOW_GITHUB_LINK) !== 'false' ? SOURCE_LINK : ''}
   ${script}`;
   return htmlResponse(request, page(escapeHtml(prefix ? heading : 'Files'), body), 200, nonce);
 }
+
+// rel="noreferrer" keeps this site's address from being sent to GitHub
+const SOURCE_LINK = `
+  <footer><a href="https://github.com/crustovsky/r2-file-browser" target="_blank" rel="noreferrer">r2-file-browser on GitHub</a></footer>`;
 
 function accessRequired(request) {
   const body = `
@@ -374,6 +378,8 @@ function page(title, body) {
     td.actions { text-align: right; width: 1%; white-space: nowrap; }
     a { text-decoration: none; color: var(--link); }
     a:hover { text-decoration: underline; }
+    footer { margin-top: 2rem; text-align: center; font-size: 0.8rem; }
+    footer a { color: var(--muted); }
   </style>
 </head>
 <body>${body}
