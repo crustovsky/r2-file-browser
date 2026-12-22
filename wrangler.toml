@@ -11,6 +11,7 @@ invocation_logs = true
 [vars]
 ALLOW_PUBLIC = "false"
 UPLOADERS = ""
+SHOW_GITHUB_LINK = "true"
 
 [[r2_buckets]]
 binding = "BUCKET"
